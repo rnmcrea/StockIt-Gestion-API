@@ -3,6 +3,7 @@ const router = express.Router();
 const Uso = require('../models/Uso');
 const Stock = require('../models/Stock');
 const autenticar = require('../middleware/auth');
+const soloAdmin = require('../middleware/soloAdmin');
 
 // POST - Registrar nuevo uso de repuesto
 router.post('/', autenticar, async (req, res) => {
@@ -102,11 +103,8 @@ router.get('/usuario/:usuario', autenticar, async (req, res) => {
 });
 
 // GET - Obtener todos los usos (solo para administradores)
-router.get('/', autenticar, async (req, res) => {
+router.get('/', autenticar, soloAdmin, async (req, res) => {
   try {
-    // Por ahora, cualquier usuario autenticado puede ver todos los usos
-    // Puedes agregar validación de rol de administrador aquí si lo necesitas
-    
     const usos = await Uso.find()
       .sort({ fecha: -1 })
       .lean();

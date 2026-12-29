@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Uso = require('../models/Uso');
 const Stock = require('../models/Stock');
@@ -28,6 +29,40 @@ router.get('/tecnicos', async (req, res) => {
     res.json(tecnicos);
   } catch (error) {
     console.error('❌ Error al listar técnicos:', error);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PUT /api/admin/usuarios/:id/password - cambiar la contraseña de un técnico (o la propia)
+router.put('/usuarios/:id/password', async (req, res) => {
+  try {
+    const { password } = req.body || {};
+    const nueva = typeof password === 'string' ? password.trim() : '';
+
+    if (nueva.length < 6) {
+      return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Usuario inválido' });
+    }
+
+    const usuario = await Usuario.findById(req.params.id);
+    if (!usuario) {
+      return res.status(404).json({ error: 'Usuario no encontrado' });
+    }
+    if (usuario.rol === 'admin' && String(usuario._id) !== String(req.usuario.id)) {
+      return res.status(403).json({ error: 'No puedes cambiar la contraseña de otro administrador' });
+    }
+
+    usuario.password = nueva; // el modelo la encripta antes de guardar
+    usuario.resetPasswordToken = undefined;
+    usuario.resetPasswordExpires = undefined;
+    await usuario.save();
+
+    console.log('✅ Contraseña cambiada por el administrador para:', usuario.correo);
+    res.json({ mensaje: 'Contraseña actualizada' });
+  } catch (error) {
+    console.error('❌ Error al cambiar contraseña (admin):', error);
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });

@@ -14,6 +14,7 @@ module.exports = function autenticar(req, res, next) {
     req.usuario = decoded; // Aquí se asigna el payload del token
     next();
   } catch (err) {
-    return res.status(403).json({ mensaje: 'Token inválido' });
+    // 401 = hay que volver a iniciar sesión (la app lo usa para mostrar el login)
+    return res.status(401).json({ mensaje: 'Tu sesión venció. Inicia sesión de nuevo.' });
   }
 };

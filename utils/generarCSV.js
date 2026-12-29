@@ -5,15 +5,16 @@ function generarCSV(usos, tipoConsumo = null) {
   console.log(`Generando CSV para ${usos.length} registros${tipoConsumo ? ` de tipo ${tipoConsumo}` : ''}`);
   
   // ============================================
-  // AGRUPAR POR CÓDIGO Y SUMAR CANTIDADES
+  // AGRUPAR POR CÓDIGO, CLIENTE Y TIPO, Y SUMAR CANTIDADES
   // ============================================
   const usosAgrupados = {};
   
   usos.forEach(uso => {
-    const key = uso.codigo;
+    // Un mismo repuesto usado en dos clientes debe salir en dos filas
+    const key = JSON.stringify([uso.codigo, uso.cliente, uso.tipoConsumo]);
     
     if (usosAgrupados[key]) {
-      // Si ya existe este código, SUMAR la cantidad
+      // Si ya existe esta combinación, SUMAR la cantidad
       usosAgrupados[key].cantidad += uso.cantidad;
       
       

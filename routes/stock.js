@@ -2,11 +2,20 @@ const express = require('express');
 const router = express.Router();
 const Stock = require('../models/Stock');
 const autenticar = require('../middleware/auth');
+const soloAdmin = require('../middleware/soloAdmin');
 const Usuario = require('../models/Usuario');
 const { enviarCorreo } = require('../utils/correoResend');
 
+// El stock personal lo modifica solo su dueño; el general (sin usuario), solo un administrador.
+// El rol se consulta en la base porque el del token puede estar desactualizado.
+async function puedeModificar(stock, req) {
+  if (stock.usuario) return stock.usuario === req.usuario.nombre;
+  const usuario = await Usuario.findById(req.usuario.id).select('rol');
+  return usuario?.rol === 'admin';
+}
+
 // 📦 GET - Obtener todo el stock (general + de usuarios) - SOLO ADMIN
-router.get('/todos', autenticar, async (req, res) => {
+router.get('/todos', autenticar, soloAdmin, async (req, res) => {
   try {
     const stocks = await Stock.find().sort({ codigo: 1, usuario: 1 });
     res.json(stocks);
@@ -17,7 +26,7 @@ router.get('/todos', autenticar, async (req, res) => {
 });
 
 // 📦 GET - Obtener solo stock general (sin usuario) - RUTA ORIGINAL
-router.get('/', async (req, res) => {
+router.get('/', autenticar, async (req, res) => {
   try {
     const stocks = await Stock.find({ usuario: null }).sort({ codigo: 1 });
     res.json(stocks);
@@ -46,7 +55,7 @@ router.get('/usuario/:usuario', autenticar, async (req, res) => {
 });
 
 // 🔍 GET - Buscar repuesto por código
-router.get('/buscar/:codigo', async (req, res) => {
+router.get('/buscar/:codigo', autenticar, async (req, res) => {
   try {
     const { codigo } = req.params;
     const { usuario } = req.query; // Opcional: filtrar por usuario
@@ -125,8 +134,8 @@ router.post('/personal', autenticar, async (req, res) => {
   }
 });
 
-// ➕ POST - Agregar nuevo stock GENERAL
-router.post('/', async (req, res) => {
+// ➕ POST - Agregar nuevo stock GENERAL - SOLO ADMIN
+router.post('/', autenticar, soloAdmin, async (req, res) => {
   try {
     const { codigo, nombre, cantidad } = req.body;
 
@@ -184,7 +193,7 @@ router.put('/:id', autenticar, async (req, res) => {
     }
 
     // Verificar permisos: el usuario solo puede actualizar su propio stock
-    if (stock.usuario && stock.usuario !== req.usuario.nombre) {
+    if (!(await puedeModificar(stock, req))) {
       return res.status(403).json({ message: 'No tienes permiso para actualizar este stock' });
     }
 
@@ -374,7 +383,7 @@ router.put('/:id/remove', autenticar, async (req, res) => {
     }
 
     // Verificar permisos si es stock de usuario
-    if (stock.usuario && stock.usuario !== req.usuario.nombre) {
+    if (!(await puedeModificar(stock, req))) {
       return res.status(403).json({ error: 'No tienes permiso para modificar este stock' });
     }
 
@@ -416,7 +425,7 @@ router.delete('/:id', autenticar, async (req, res) => {
     }
 
     // Verificar permisos si es stock de usuario
-    if (stock.usuario && stock.usuario !== req.usuario.nombre) {
+    if (!(await puedeModificar(stock, req))) {
       return res.status(403).json({ message: 'No tienes permiso para eliminar este stock' });
     }
     

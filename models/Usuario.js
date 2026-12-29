@@ -22,6 +22,15 @@ const usuarioSchema = new mongoose.Schema({
   timestamps: true // Agrega createdAt y updatedAt automÃ¡ticamente
 });
 
+// El nombre define de quién es el stock y los usos, así que no puede repetirse.
+// strength: 1 => "José Pérez" y "jose perez" cuentan como el mismo nombre.
+const IGUALDAD_NOMBRE = { locale: 'es', strength: 1 };
+usuarioSchema.index({ nombre: 1 }, { unique: true, collation: IGUALDAD_NOMBRE });
+
+usuarioSchema.statics.buscarPorNombre = function (nombre) {
+  return this.findOne({ nombre }).collation(IGUALDAD_NOMBRE);
+};
+
 // Encriptar la contraseÃ±a antes de guardar
 usuarioSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
@@ -54,4 +63,11 @@ usuarioSchema.statics.limpiarTokensExpirados = function () {
   );
 };
 
-module.exports = mongoose.model('Usuario', usuarioSchema);
+const Usuario = mongoose.model('Usuario', usuarioSchema);
+
+// Si ya hay nombres repetidos, MongoDB no puede crear el índice único: avisar en el log.
+Usuario.on('index', (err) => {
+  if (err) console.error('⚠️  No se pudo crear el índice único de usuarios. Revisa si hay nombres repetidos:', err.message);
+});
+
+module.exports = Usuario;

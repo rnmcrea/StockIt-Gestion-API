@@ -2,6 +2,10 @@
 const express = require('express');
 const router = express.Router();
 const Usuario = require('../models/Usuario');
+const autenticar = require('../middleware/auth');
+
+// Todas estas rutas exigen iniciar sesión
+router.use(autenticar);
 
 // GET - Obtener todos los usuarios para transferencias (sin contraseÃ±as)
 router.get('/', async (req, res) => {

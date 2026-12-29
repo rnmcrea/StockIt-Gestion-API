@@ -2,6 +2,12 @@
 const express = require('express');
 const router = express.Router();
 const CodigoRepuesto = require('../models/CodigoRepuesto');
+const autenticar = require('../middleware/auth');
+const soloAdmin = require('../middleware/soloAdmin');
+
+// Todo el catálogo exige iniciar sesión. Los técnicos pueden ver y crear códigos;
+// editar y borrar es solo del administrador.
+router.use(autenticar);
 
 // GET - Obtener todos los cÃ³digos disponibles
 router.get('/', async (req, res) => {
@@ -43,7 +49,7 @@ router.post('/', async (req, res) => {
 });
 
 // PUT - Actualizar cÃ³digo existente
-router.put('/:id', async (req, res) => {
+router.put('/:id', soloAdmin, async (req, res) => {
   try {
     const { codigo, nombre } = req.body;
     
@@ -68,7 +74,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // DELETE - Eliminar cÃ³digo
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', soloAdmin, async (req, res) => {
   try {
     const eliminado = await CodigoRepuesto.findByIdAndDelete(req.params.id);
 

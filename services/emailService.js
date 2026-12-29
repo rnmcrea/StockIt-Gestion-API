@@ -89,6 +89,19 @@ class EmailService {
   }
 
   /**
+   * Envía un correo con Resend y devuelve su ID.
+   * Resend NO lanza una excepción cuando rechaza un correo: devuelve { data, error }.
+   * Aquí convertimos ese error en una excepción para que nadie lo dé por enviado.
+   */
+  async enviarConResend(emailData) {
+    const respuesta = await resend.emails.send(emailData);
+    if (respuesta?.error || !respuesta?.data?.id) {
+      throw new Error(respuesta?.error?.message || 'Resend no confirmó el envío');
+    }
+    return respuesta.data.id;
+  }
+
+  /**
    * Estrategia 1: Envío con CC (requiere dominio verificado)
    */
   async enviarConCC(destinatario, copias, emailBase, bcc = []) {
@@ -107,8 +120,7 @@ class EmailService {
     }
 
     try {
-      const respuesta = await resend.emails.send(emailData);
-      const emailId = respuesta?.data?.id || respuesta?.id;
+      const emailId = await this.enviarConResend(emailData);
 
       console.log(`✅ Email enviado exitosamente`);
       console.log(`   ID: ${emailId}`);
@@ -127,7 +139,7 @@ class EmailService {
       
       // Fallback: Si falla CC, intentar envíos individuales
       console.log(`🔄 Intentando fallback a envíos individuales...`);
-      return await this.enviarIndividual(destinatario, copias, emailBase);
+      return await this.enviarIndividual(destinatario, copias, emailBase, bcc);
     }
   }
 
@@ -137,10 +149,6 @@ class EmailService {
   async enviarIndividual(destinatario, copias, emailBase, bcc = []) {
     const todosLosDestinatarios = [destinatario, ...copias];
 
-    if (bcc.length > 0) {
-      emailBase.bcc = bcc;
-    }
-    
     console.log(`\n🚀 Enviando ${todosLosDestinatarios.length} emails individuales...`);
 
     // Validar dominios en modo sandbox
@@ -154,16 +162,21 @@ class EmailService {
       }
     }
 
-    const promesasEnvio = todosLosDestinatarios.map(async (email, index) => {
+    // Se envía de a uno y primero al principal. Si el principal falla se corta aquí,
+    // para que un reintento no les repita el correo a las copias.
+    const enviarUno = async (email, index) => {
       const emailData = {
         ...emailBase,
         to: email
       };
+      // La copia oculta va una sola vez, junto al correo principal
+      if (index === 0 && bcc.length > 0) {
+        emailData.bcc = bcc;
+      }
 
       try {
-        const respuesta = await resend.emails.send(emailData);
-        const emailId = respuesta?.data?.id || respuesta?.id;
-        
+        const emailId = await this.enviarConResend(emailData);
+
         console.log(`   ✅ ${index + 1}/${todosLosDestinatarios.length} → ${email} (${emailId})`);
         
         return { 
@@ -181,9 +194,16 @@ class EmailService {
           error: error.message 
         };
       }
-    });
+    };
 
-    const resultados = await Promise.all(promesasEnvio);
+    const resultados = [];
+    for (const [index, email] of todosLosDestinatarios.entries()) {
+      const resultado = await enviarUno(email, index);
+      resultados.push(resultado);
+      if (index === 0 && !resultado.success) {
+        throw new Error(`No se pudo enviar el correo al destinatario principal: ${resultado.error}`);
+      }
+    }
 
     // Resumen
     const exitosos = resultados.filter(r => r.success);
@@ -198,7 +218,7 @@ class EmailService {
     }
 
     return {
-      success: exitosos.length > 0,
+      success: true, // el principal lo recibió; las copias fallidas van en totalFailed
       strategy: 'individual',
       results: resultados,
       totalSent: exitosos.length,
